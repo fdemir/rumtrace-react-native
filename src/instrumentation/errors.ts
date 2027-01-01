@@ -1,3 +1,5 @@
+import { Platform } from 'react-native';
+
 import { Rumtrace } from '../Rumtrace';
 
 export interface ErrorInstrumentationConfig {
@@ -29,6 +31,7 @@ export class ErrorInstrumentation {
   private originalConsoleError: typeof console.error | null = null;
   private originalConsoleWarn: typeof console.warn | null = null;
   private started = false;
+  private ignoreConsoleErrors = false;
 
   private constructor(config: ErrorInstrumentationConfig = {}) {
     this.config = {
@@ -74,7 +77,13 @@ export class ErrorInstrumentation {
     this.originalErrorHandler = errorUtils.getGlobalHandler?.() ?? null;
     errorUtils.setGlobalHandler?.((error, isFatal) => {
       this.handleError(error, 'javascript', isFatal);
-      this.originalErrorHandler?.(error, isFatal);
+      // React Native writes the same error to the console. On Android each error is also an issue, so count it once.
+      this.ignoreConsoleErrors = Platform.OS === 'android';
+      try {
+        this.originalErrorHandler?.(error, isFatal);
+      } finally {
+        this.ignoreConsoleErrors = false;
+      }
     });
   }
 
@@ -102,8 +111,10 @@ export class ErrorInstrumentation {
   private instrumentConsoleErrors(): void {
     this.originalConsoleError = console.error;
     console.error = (...args: unknown[]) => {
-      const message = args.map(stringifyArg).join(' ');
-      this.handleError(new Error(message), 'console');
+      if (!this.ignoreConsoleErrors) {
+        const message = args.map(stringifyArg).join(' ');
+        this.handleError(new Error(message), 'console');
+      }
       this.originalConsoleError?.apply(console, args);
     };
 

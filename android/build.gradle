@@ -1,0 +1,55 @@
+def safeExtGet(prop, fallback) {
+    rootProject.ext.has(prop) ? rootProject.ext.get(prop) : fallback
+}
+
+// AGP 9 compiles Kotlin itself, and applying the Kotlin plugin as well fails the build. Older versions, and apps that
+// set android.builtInKotlin=false, still need the plugin.
+def needsKotlinPlugin() {
+    def major = com.android.Version.ANDROID_GRADLE_PLUGIN_VERSION.tokenize('.')[0].toInteger()
+    def builtIn = providers.gradleProperty('android.builtInKotlin').orNull
+    return major <= 8 || (builtIn != null && !builtIn.toBoolean())
+}
+
+apply plugin: 'com.android.library'
+if (needsKotlinPlugin()) {
+    apply plugin: 'kotlin-android'
+}
+apply plugin: 'com.facebook.react'
+
+def packageJson = new groovy.json.JsonSlurper().parse(file('../package.json'))
+
+android {
+    namespace 'com.rumtrace.reactnative'
+    compileSdk safeExtGet('compileSdkVersion', 36)
+
+    defaultConfig {
+        minSdk safeExtGet('minSdkVersion', 24)
+        buildConfigField 'String', 'SDK_VERSION', "\"${packageJson.version}\""
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    testOptions {
+        unitTests.returnDefaultValues = true
+    }
+}
+
+repositories {
+    google()
+    mavenCentral()
+}
+
+dependencies {
+    implementation 'com.facebook.react:react-native:+'
+
+    testImplementation 'junit:junit:4.13.2'
+    // android.jar only has stubs of org.json, so unit tests need a real one.
+    testImplementation 'org.json:json:20240303'
+}

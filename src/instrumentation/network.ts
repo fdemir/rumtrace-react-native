@@ -184,9 +184,13 @@ export class NetworkInstrumentation {
       return this.fetchWithFallback(origFetch, input, init, method, url);
     }
 
-    const headers = new Headers(init?.headers);
-    headers.set('traceparent', spanInfo.traceparent);
-    const patchedInit: RequestInit = { ...init, headers };
+    let patchedInit = init;
+    // Android returns no traceparent when it does not record this session.
+    if (spanInfo.traceparent) {
+      const headers = new Headers(init?.headers);
+      headers.set('traceparent', spanInfo.traceparent);
+      patchedInit = { ...init, headers };
+    }
 
     try {
       const response = await origFetch.call(

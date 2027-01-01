@@ -1,11 +1,17 @@
 # @rumtrace/rumtrace-rn-ios
 
-React Native wrapper around the [Rumtrace iOS SDK](../rumtrace-ios-sdk) for Real
-User Monitoring, crash reporting, and performance tracking.
+React Native SDK for Real User Monitoring, crash reporting and performance
+tracking on iOS and Android.
 
-> ⚠️ **iOS only.** This package depends on the `RumtraceIosSdk` CocoaPod and
-> ships Swift / Obj-C++ bridge code. Android is not supported here — use the
-> dedicated Android wrapper for cross-platform setups.
+> This is a fork of
+> [rumtracehq/rumtrace-react-native](https://github.com/rumtracehq/rumtrace-react-native)
+> 0.11.0 by RumTrace (Apache-2.0). It adds Android. It is not on npm:
+> `package.json` is `private`, so npm refuses to publish it. The package name did
+> not change, so an app does not have to change its imports.
+
+On iOS the package wraps the Rumtrace iOS SDK. RumTrace has no Android SDK, so
+the Android part is its own small module. It sends OTLP/HTTP to RumTrace in the
+format of the [data model](https://docs.rumtrace.com/data-model/).
 
 ---
 
@@ -32,6 +38,7 @@ User Monitoring, crash reporting, and performance tracking.
 | Requirement | Version |
 |-------------|---------|
 | iOS         | 16.0+   |
+| Android     | 7.0+ (API 24) |
 | React       | 18+     |
 | React Native| 0.79+   |
 | Node        | 18+     |
@@ -42,10 +49,17 @@ User Monitoring, crash reporting, and performance tracking.
 
 ## Installation
 
-```sh
-pnpm add @rumtrace/rumtrace-rn-ios
-# or: npm i @rumtrace/rumtrace-rn-ios / yarn add @rumtrace/rumtrace-rn-ios
+Install a fixed commit of this fork.
+
+```json
+"@rumtrace/rumtrace-rn-ios": "git+https://github.com/fdemir/rumtrace-react-native.git#<commit>"
 ```
+
+### Android
+
+There are no steps. Autolinking adds the module, and its manifest adds the
+`INTERNET` and `ACCESS_NETWORK_STATE` permissions. It adds no library. Expo Go
+cannot load it, so use a development build.
 
 ### Configure CocoaPods sources
 
@@ -105,6 +119,48 @@ Set `RCT_NEW_ARCH_ENABLED=1` when running `pod install` (or enable it in your
 ```sh
 RCT_NEW_ARCH_ENABLED=1 pod install
 ```
+
+---
+
+## Android
+
+The JavaScript API is the same on both platforms. This is how Android differs.
+
+### What it records
+
+| Item | In RumTrace |
+|---|---|
+| App start | `lifecycle` span, `lifecycle.state` = `foreground`, from process start until the splash screen makes place for the app. Only when a person opens the app. |
+| Background and return | `lifecycle` spans `background` and `active`. They have no `type` attribute, because RumTrace reads each `lifecycle` span with `type` = `mobile` as an app start time. |
+| Screens | `view.<name>` |
+| Requests | `<METHOD> <path>`. The address has no query, fragment or password. The status is `0` when there was no answer. |
+| Errors | `ERROR` log and an `error` span. RumTrace needs the span to list the error under Issues. |
+| Java and Kotlin crashes | `FATAL` log, sent at the next start. |
+| Native crashes | `FATAL` log with the signal and the native stack, sent at the next start. Needs Android 12 for the stack and Android 11 for the crash. |
+| App not responding | `FATAL` log with type `ANR`. Needs Android 11. |
+| App closings | `app.exit`. Needs Android 11. |
+| Sessions | One session for each start of the app. A new one starts after 30 minutes without activity. `mobile-session` is sent at the next start. |
+
+Records are sent every 10 seconds, at 100 records, and when the app goes to the
+background. Without a connection they wait on the phone for up to 3 days.
+
+### Methods and options that do nothing on Android
+
+| Name | Reason |
+|---|---|
+| `startUIViewControllerView`, `endUIViewControllerView` | Only iOS has view controllers. |
+| `enableViewControllerInstrumentation`, `blockHostingControllerViews`, `viewControllerBlockListNames` | Only iOS has view controllers. |
+| `enableURLSessionInstrumentation`, `urlSessionIgnoreSubstrings`, `urlSessionIgnoreRegexes` | There is no native request tracking. The JavaScript layer does use the two ignore lists. |
+| `enableTapInstrumentation`, `enablePushNotificationInstrumentation`, `enableWebViewInstrumentation`, `enableLowPowerModeInstrumentation`, `enableSystemMetrics` | Not written for Android. |
+| `sessionInactivityThresholdSeconds` | Active time stops when the app goes to the background. |
+
+### Other differences
+
+- `setUser` replaces the earlier user. `setUser({})` removes it.
+- When a session is not sampled, requests get no `traceparent` header.
+- A native crash can lose the records of the last 10 seconds. The crash itself is not lost.
+- A crash before JavaScript starts is kept, but only a later successful start can send it.
+- R8 changes the names of classes in a release build. Java crash stacks then need the `mapping.txt` of that build.
 
 ---
 
@@ -323,7 +379,7 @@ Each singleton exposes `start()` / `stop()` for full control.
 
 | Option                                  | Type       | Description                                            |
 |-----------------------------------------|------------|--------------------------------------------------------|
-| `enableCrashReporting`                  | `boolean`  | Native crash capture (KSCrash-based).                  |
+| `enableCrashReporting`                  | `boolean`  | Native crash capture (KSCrash-based on iOS).                  |
 | `enableCrashReportingInDebug`           | `boolean`  | Allow crash reporting in `DEBUG` builds.               |
 | `enableURLSessionInstrumentation`       | `boolean`  | Native `URLSession` HTTP spans.                        |
 | `enableViewControllerInstrumentation`   | `boolean`  | UIViewController appear/disappear → views.             |
@@ -421,7 +477,7 @@ AppState.addEventListener('change', state => {
 
 ---
 
-## How it works
+## How it works on iOS
 
 ```
 ┌──────────────────────────┐
@@ -490,7 +546,6 @@ Pass `enableDebugLogging: true` in the config to see `[Rumtrace Network]` /
 
 ## Limitations
 
-- **iOS only.** No Android codepath in this package.
 - **`XMLHttpRequest` is opt-in.** RN's `fetch` is implemented on XHR — enabling
   both produces duplicate spans. Keep `traceXhr: false` (default) unless you
   bypass `fetch`.
@@ -508,22 +563,33 @@ to produce CommonJS, ESM, and TypeScript declaration outputs.
 
 ```sh
 pnpm install
-pnpm build       # bob build → lib/{commonjs,module,typescript}
+pnpm build       # writes lib/{module,commonjs,typescript}, one after the other
 pnpm typecheck   # tsc --noEmit
 pnpm lint        # eslint
+pnpm test        # the JavaScript tests
 ```
+
+`lib/` is in git, because an app installs this package from git. Run `pnpm build`
+and commit `lib/` with each change in `src/`.
+
+The Android tests need the Gradle project of an app that uses this folder:
+`./gradlew :rumtrace_rumtrace-rn-ios:testDebugUnitTest`. Gradle says `NO-SOURCE`
+when the app uses a packed copy, because the package does not contain the tests.
 
 The published artifacts are everything under `lib/`, `src/`, `ios/`, the
 podspec, and this README (see `package.json` → `files`).
 
-### Releases
+### Take over changes from RumTrace
 
-Releases use [Changesets](https://github.com/changesets/changesets) and are
-fully automated by GitHub Actions. See [`RELEASING.md`](./RELEASING.md) for
-the authoring + publish flow.
+```sh
+git remote add upstream https://github.com/rumtracehq/rumtrace-react-native.git
+git remote set-url --push upstream DISABLED
+git fetch upstream && git merge upstream/main
+```
 
 ---
 
 ## License
 
-Apache-2.0 — see the project root for the full license text.
+Apache-2.0. The original work is by RumTrace <team@rumtrace.com>. `CHANGELOG.md`
+lists what this fork changes.

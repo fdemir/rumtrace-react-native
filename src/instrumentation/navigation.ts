@@ -1,5 +1,6 @@
 import { Rumtrace } from '../Rumtrace';
 import type { NavigationRefLike } from '../types';
+import { buildViewUrl, sanitizeParams } from './redact';
 
 export interface NavigationInstrumentationConfig {
   enabled?: boolean;
@@ -97,7 +98,7 @@ export class NavigationInstrumentation {
       ? this.config.routeNameTransformer(viewName)
       : viewName;
 
-    void Rumtrace.startView(displayName, this.buildViewUrl(viewName, params));
+    void Rumtrace.startView(displayName, buildViewUrl(viewName, params));
 
     const context: Record<string, string> = {
       route_name: viewName,
@@ -116,50 +117,12 @@ export class NavigationInstrumentation {
     return this.config.ignoreRoutes.includes(routeName);
   }
 
-  private buildViewUrl(
-    routeName: string,
-    params?: Record<string, unknown>,
-  ): string {
-    let url = `/${routeName}`;
-    if (params && Object.keys(params).length > 0) {
-      const search = new URLSearchParams();
-      for (const [key, value] of Object.entries(params)) {
-        if (value !== undefined && value !== null) {
-          search.append(key, String(value));
-        }
-      }
-      url += `?${search.toString()}`;
-    }
-    return url;
-  }
-
   private log(message: string): void {
     if (this.config.enableDebugLogging) {
       // eslint-disable-next-line no-console
       console.log(`[Rumtrace Navigation] ${message}`);
     }
   }
-}
-
-function sanitizeParams(
-  params: Record<string, unknown>,
-): Record<string, unknown> {
-  const sanitized: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(params)) {
-    const lower = key.toLowerCase();
-    if (
-      lower.includes('password') ||
-      lower.includes('token') ||
-      lower.includes('secret')
-    ) {
-      sanitized[key] = '[REDACTED]';
-    } else if (typeof value === 'object' && value !== null) {
-      sanitized[key] = '[OBJECT]';
-    } else {
-      sanitized[key] = value;
-    }
-  }
-  return sanitized;
 }
 
 function deepEqual(a: unknown, b: unknown): boolean {

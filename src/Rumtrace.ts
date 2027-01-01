@@ -11,7 +11,10 @@ import type {
 export interface NetworkSpanHandle {
   spanId: string;
   traceId: string;
-  /** Pre-formatted W3C `traceparent` header value (e.g. `00-<traceId>-<spanId>-01`). */
+  /**
+   * Pre-formatted W3C `traceparent` header value (e.g. `00-<traceId>-<spanId>-01`).
+   * Empty on Android when the session is not sampled: send the request without the header.
+   */
   traceparent: string;
 }
 
@@ -96,7 +99,7 @@ function buildInstrumentationConfig(
  * High-level facade over the `Rumtrace` TurboModule.
  *
  * All methods are static and forward to the native iOS SDK
- * (`RumtraceIosSdkAgent`). Errors are propagated as rejected promises so
+ * (`RumtraceIosSdkAgent`) or to the Android module in this package. Errors are propagated as rejected promises so
  * callers can decide whether to swallow or surface them — there is no
  * silent-catch behavior in this layer.
  */
