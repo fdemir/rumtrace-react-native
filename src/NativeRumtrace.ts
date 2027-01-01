@@ -13,7 +13,7 @@ import { TurboModuleRegistry } from 'react-native';
  */
 export interface Spec extends TurboModule {
   /**
-   * Initialize the native Rumtrace iOS SDK.
+   * Initialize the native iOS or Android SDK.
    * Resolves with a status string or rejects on configuration errors.
    */
   startAgent(agentConfig: Object, instrConfig: Object): Promise<string>;
@@ -58,7 +58,7 @@ export interface Spec extends TurboModule {
   /** One-shot fallback when header injection isn't possible (e.g. XHR). */
   reportNetworkRequest(requestInfo: Object): Promise<void>;
 
-  // ── iOS UIViewController-tied views (optional helper) ────────────
+  // ── Views of a UIViewController, or of an Activity on Android (optional) 
   startUIViewControllerView(name?: string, url?: string): Promise<void>;
   endUIViewControllerView(): Promise<void>;
 }

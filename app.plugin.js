@@ -5,6 +5,10 @@
  * `pod install` can resolve the `RumtraceIosSdk` pod (whose source repo is
  * private). Idempotent — safe to run on every `expo prebuild`.
  *
+ * Android needs no changes here: autolinking adds the module, and its own
+ * manifest adds the permissions. `expo prebuild --platform android` skips the
+ * Podfile step.
+ *
  * Usage in app.json / app.config.js:
  *
  *   {

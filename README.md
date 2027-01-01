@@ -1,11 +1,17 @@
 # @rumtrace/rumtrace-rn-ios
 
-React Native wrapper around the [Rumtrace iOS SDK](../rumtrace-ios-sdk) for Real
-User Monitoring, crash reporting, and performance tracking.
+React Native SDK for Real User Monitoring, crash reporting and performance
+tracking on iOS and Android.
 
-> ⚠️ **iOS only.** This package depends on the `RumtraceIosSdk` CocoaPod and
-> ships Swift / Obj-C++ bridge code. Android is not supported here — use the
-> dedicated Android wrapper for cross-platform setups.
+> This is a fork of
+> [rumtracehq/rumtrace-react-native](https://github.com/rumtracehq/rumtrace-react-native)
+> 0.11.0 by RumTrace (Apache-2.0). It adds Android. It is not on npm:
+> `package.json` is `private`, so npm refuses to publish it. The package name did
+> not change, so an app does not have to change its imports.
+
+On iOS the package wraps the Rumtrace iOS SDK. On Android it wraps the Rumtrace
+Android SDK, which is a Kotlin version of the iOS SDK. The Android SDK is in a
+private repository, as the iOS SDK is.
 
 ---
 
@@ -32,6 +38,7 @@ User Monitoring, crash reporting, and performance tracking.
 | Requirement | Version |
 |-------------|---------|
 | iOS         | 16.0+   |
+| Android     | 7.0+ (API 24) |
 | React       | 18+     |
 | React Native| 0.79+   |
 | Node        | 18+     |
@@ -42,10 +49,30 @@ User Monitoring, crash reporting, and performance tracking.
 
 ## Installation
 
-```sh
-pnpm add @rumtrace/rumtrace-rn-ios
-# or: npm i @rumtrace/rumtrace-rn-ios / yarn add @rumtrace/rumtrace-rn-ios
+Install a fixed commit of this fork.
+
+```json
+"@rumtrace/rumtrace-rn-ios": "git+https://github.com/fdemir/rumtrace-react-native.git#<commit>"
 ```
+
+### Android
+
+Add the native SDK to the app too. You need read access to its private repository.
+
+```json
+"rumtrace-android": "git+https://github.com/<owner>/<android-sdk-repository>.git#<commit>"
+```
+
+The package manager gets the source with your usual git login. Do not put a token
+in `package.json`. Expo autolinking then adds the Gradle project
+`:rumtrace-android`. An app without Expo must add it in `settings.gradle`:
+
+```groovy
+include ':rumtrace-android'
+project(':rumtrace-android').projectDir = file('../node_modules/rumtrace-android/android')
+```
+
+Expo Go cannot load the package, so use a development build.
 
 ### Configure CocoaPods sources
 
@@ -108,6 +135,29 @@ RCT_NEW_ARCH_ENABLED=1 pod install
 
 ---
 
+## Android
+
+The JavaScript API and the options are the same on both platforms. The Android SDK
+records the same data as the iOS SDK, with the same names. Its file
+`docs/ios-parity.md` has a table of each difference. These are the most important:
+
+- A crash goes to RumTrace at the next start. Native crashes and the type `ANR`
+  need Android 11. A native stack needs Android 12.
+- `view controllers` are Activities and Fragments. `blockHostingControllerViews`
+  ignores the Activity that contains the React Native app.
+- There is no automatic tracking of native requests. The JavaScript layer records
+  `fetch`. The app can add `RumtraceOkHttpInterceptor` to its own OkHttp client.
+- Web views and notifications need a call from native code. A tap on a Firebase
+  notification needs no call.
+- `setUser` replaces the earlier user. `setUser({})` removes it.
+- If a session is not sampled, requests get no `traceparent` header.
+- `addError` also sends a span with the name `error`. Without this span, RumTrace
+  does not show the error in Issues.
+- R8 changes the names of classes in a release build. To read a Java crash stack,
+  you need the `mapping.txt` of that build.
+
+---
+
 ## Quick start
 
 Wrap your app in `RumtraceProvider` and pass your React Navigation ref so the
@@ -160,7 +210,9 @@ backgrounded or unmounted.
 | `config`   | `RumtraceConfig`           | Required. Agent + native + JS configuration.                                              |
 | `ref`      | `Ref<NavigationRefLike>`   | Optional. React Navigation `NavigationContainerRef` for automatic view tracking.          |
 | `fallback` | `ReactNode`                | Optional. Element rendered while the SDK initializes. Defaults to `null`.                 |
-| `children` | `ReactNode`                | App content. Rendered after `Rumtrace.initialize` resolves.                               |
+| `children` | `ReactNode`                | App content. Rendered when the SDK is ready, when it fails, or after 3 seconds.           |
+
+A failure of the SDK does not hide the app. The app then runs without monitoring.
 
 ### `Rumtrace`
 
@@ -323,7 +375,7 @@ Each singleton exposes `start()` / `stop()` for full control.
 
 | Option                                  | Type       | Description                                            |
 |-----------------------------------------|------------|--------------------------------------------------------|
-| `enableCrashReporting`                  | `boolean`  | Native crash capture (KSCrash-based).                  |
+| `enableCrashReporting`                  | `boolean`  | Native crash capture (KSCrash-based on iOS).                  |
 | `enableCrashReportingInDebug`           | `boolean`  | Allow crash reporting in `DEBUG` builds.               |
 | `enableURLSessionInstrumentation`       | `boolean`  | Native `URLSession` HTTP spans.                        |
 | `enableViewControllerInstrumentation`   | `boolean`  | UIViewController appear/disappear → views.             |
@@ -349,6 +401,10 @@ Each singleton exposes `start()` / `stop()` for full control.
 | `enableNetworkInstrumentation`  | `boolean` | `true`  | Enable JS-level fetch/XHR network spans.                              |
 | `propagateTraceContext`         | `boolean` | `true`  | Inject W3C `traceparent` / `tracestate` on outgoing requests.         |
 | `enableDebugLogging`            | `boolean` | `false` | Verbose logging from the JS instrumentation layer.                    |
+| `fullRouteNames`                | `boolean` | `false` | Name a view with the path of all navigators, such as `orders/[id]`. Without it, each tab with its own stack is named `index`. |
+| `sensitiveRoutes`               | `string[]`| `[]`    | Route paths, such as `reset/[key]`, whose params are all redacted. Leave out group names. |
+
+The JS layer sends request addresses without the query and the fragment.
 
 See [`src/types.ts`](./src/types.ts) for the full surface — every option maps
 1:1 to a setter on `RumtraceAgentConfigBuilder` /
@@ -421,7 +477,7 @@ AppState.addEventListener('change', state => {
 
 ---
 
-## How it works
+## How it works on iOS
 
 ```
 ┌──────────────────────────┐
@@ -490,7 +546,6 @@ Pass `enableDebugLogging: true` in the config to see `[Rumtrace Network]` /
 
 ## Limitations
 
-- **iOS only.** No Android codepath in this package.
 - **`XMLHttpRequest` is opt-in.** RN's `fetch` is implemented on XHR — enabling
   both produces duplicate spans. Keep `traceXhr: false` (default) unless you
   bypass `fetch`.
@@ -508,22 +563,32 @@ to produce CommonJS, ESM, and TypeScript declaration outputs.
 
 ```sh
 pnpm install
-pnpm build       # bob build → lib/{commonjs,module,typescript}
+pnpm build       # writes lib/{module,commonjs,typescript}, one after the other
 pnpm typecheck   # tsc --noEmit
 pnpm lint        # eslint
+pnpm test        # the JavaScript tests
 ```
+
+`lib/` is in git, because an app installs this package from git. Run `pnpm build`
+and commit `lib/` with each change in `src/`.
+
+The Android part has no tests here, because it only calls the Android SDK. That
+SDK has its own tests.
 
 The published artifacts are everything under `lib/`, `src/`, `ios/`, the
 podspec, and this README (see `package.json` → `files`).
 
-### Releases
+### Take over changes from RumTrace
 
-Releases use [Changesets](https://github.com/changesets/changesets) and are
-fully automated by GitHub Actions. See [`RELEASING.md`](./RELEASING.md) for
-the authoring + publish flow.
+```sh
+git remote add upstream https://github.com/rumtracehq/rumtrace-react-native.git
+git remote set-url --push upstream DISABLED
+git fetch upstream && git merge upstream/main
+```
 
 ---
 
 ## License
 
-Apache-2.0 — see the project root for the full license text.
+Apache-2.0. The original work is by RumTrace <team@rumtrace.com>. `CHANGELOG.md`
+lists what this fork changes.

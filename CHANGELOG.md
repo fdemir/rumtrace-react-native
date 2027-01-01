@@ -1,5 +1,23 @@
 # @rumtrace/rumtrace-rn-ios
 
+## 0.13.0-android.1
+
+- Use the native Rumtrace Android SDK. Remove the Android code that this package had.
+- The app must also install the package `rumtrace-android`. See the README.
+- On Android, all native options now operate. An option that the app does not set has the same default as on iOS.
+
+## 0.12.0-android.1
+
+This version exists only in this fork. Changes compared to RumTrace 0.11.0:
+
+- Add an Android module for every method in `src/NativeRumtrace.ts`.
+- Redact sensitive route parameters. Add `sensitiveRoutes` to redact all params of a route.
+- Send request addresses without the query and the fragment.
+- Add `fullRouteNames`, which gives each tab its own view name.
+- Show the app also when the SDK cannot start.
+- Send a request without a `traceparent` header when Android does not record the session.
+- Put the built `lib/` folder in git. Remove the npm publishing workflow and tools.
+
 ## 0.11.0
 
 ### Minor Changes

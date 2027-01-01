@@ -1,0 +1,47 @@
+def safeExtGet(prop, fallback) {
+    rootProject.ext.has(prop) ? rootProject.ext.get(prop) : fallback
+}
+
+// AGP 9 compiles Kotlin itself, and applying the Kotlin plugin as well fails the build. Older versions, and apps that
+// set android.builtInKotlin=false, still need the plugin.
+def needsKotlinPlugin() {
+    def major = com.android.Version.ANDROID_GRADLE_PLUGIN_VERSION.tokenize('.')[0].toInteger()
+    def builtIn = providers.gradleProperty('android.builtInKotlin').orNull
+    return major <= 8 || (builtIn != null && !builtIn.toBoolean())
+}
+
+apply plugin: 'com.android.library'
+if (needsKotlinPlugin()) {
+    apply plugin: 'kotlin-android'
+}
+apply plugin: 'com.facebook.react'
+
+// The native SDK is a project of the app, like other native libraries. See "Android" in the README.
+def nativeSdk = findProject(':rumtrace-android')
+if (nativeSdk == null) {
+    throw new GradleException('The Gradle project :rumtrace-android is missing. Add the package "rumtrace-android" to the app.')
+}
+
+android {
+    namespace 'com.rumtrace.reactnative'
+    compileSdk safeExtGet('compileSdkVersion', 36)
+
+    defaultConfig {
+        minSdk safeExtGet('minSdkVersion', 24)
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+repositories {
+    google()
+    mavenCentral()
+}
+
+dependencies {
+    implementation 'com.facebook.react:react-native:+'
+    implementation nativeSdk
+}

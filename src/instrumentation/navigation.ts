@@ -1,5 +1,7 @@
 import { Rumtrace } from '../Rumtrace';
 import type { NavigationRefLike } from '../types';
+import { buildViewUrl, redactAllParams, sanitizeParams } from './redact';
+import { getRoutePath } from './route';
 
 export interface NavigationInstrumentationConfig {
   enabled?: boolean;
@@ -8,6 +10,10 @@ export interface NavigationInstrumentationConfig {
   /** Map a navigation route name to a display name for the span. */
   routeNameTransformer?: (routeName: string) => string;
   enableDebugLogging?: boolean;
+  /** See `RumtraceConfig.fullRouteNames`. */
+  fullRouteNames?: boolean;
+  /** See `RumtraceConfig.sensitiveRoutes`. */
+  sensitiveRoutes?: string[];
 }
 
 interface ViewSession {
@@ -32,6 +38,8 @@ export class NavigationInstrumentation {
       enabled: config.enabled ?? true,
       ignoreRoutes: config.ignoreRoutes ?? [],
       enableDebugLogging: config.enableDebugLogging ?? false,
+      fullRouteNames: config.fullRouteNames ?? false,
+      sensitiveRoutes: config.sensitiveRoutes ?? [],
       routeNameTransformer: config.routeNameTransformer,
     };
   }
@@ -60,7 +68,16 @@ export class NavigationInstrumentation {
     // Navigation libraries type params as `Readonly<object>`; at runtime they
     // are always string-keyed records, so widening here is safe.
     const params = route.params as Record<string, unknown> | undefined;
-    this.startView(route.name || 'unknown', params);
+    const name = route.name || 'unknown';
+    const path = getRoutePath(ref.getRootState?.()) ?? name;
+    const { fullRouteNames, sensitiveRoutes } = this.config;
+    const isSensitive =
+      sensitiveRoutes.includes(path) || sensitiveRoutes.includes(name);
+
+    this.startView(
+      fullRouteNames ? path : name,
+      params && isSensitive ? redactAllParams(params) : params,
+    );
   }
 
   endCurrentView(): void {
@@ -97,7 +114,7 @@ export class NavigationInstrumentation {
       ? this.config.routeNameTransformer(viewName)
       : viewName;
 
-    void Rumtrace.startView(displayName, this.buildViewUrl(viewName, params));
+    void Rumtrace.startView(displayName, buildViewUrl(viewName, params));
 
     const context: Record<string, string> = {
       route_name: viewName,
@@ -116,50 +133,12 @@ export class NavigationInstrumentation {
     return this.config.ignoreRoutes.includes(routeName);
   }
 
-  private buildViewUrl(
-    routeName: string,
-    params?: Record<string, unknown>,
-  ): string {
-    let url = `/${routeName}`;
-    if (params && Object.keys(params).length > 0) {
-      const search = new URLSearchParams();
-      for (const [key, value] of Object.entries(params)) {
-        if (value !== undefined && value !== null) {
-          search.append(key, String(value));
-        }
-      }
-      url += `?${search.toString()}`;
-    }
-    return url;
-  }
-
   private log(message: string): void {
     if (this.config.enableDebugLogging) {
       // eslint-disable-next-line no-console
       console.log(`[Rumtrace Navigation] ${message}`);
     }
   }
-}
-
-function sanitizeParams(
-  params: Record<string, unknown>,
-): Record<string, unknown> {
-  const sanitized: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(params)) {
-    const lower = key.toLowerCase();
-    if (
-      lower.includes('password') ||
-      lower.includes('token') ||
-      lower.includes('secret')
-    ) {
-      sanitized[key] = '[REDACTED]';
-    } else if (typeof value === 'object' && value !== null) {
-      sanitized[key] = '[OBJECT]';
-    } else {
-      sanitized[key] = value;
-    }
-  }
-  return sanitized;
 }
 
 function deepEqual(a: unknown, b: unknown): boolean {
