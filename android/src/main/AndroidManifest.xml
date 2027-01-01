@@ -1,13 +1,1 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
-  <uses-permission android:name="android.permission.INTERNET" />
-  <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-
-  <application>
-    <!-- Runs before the app's own code, so it can time the start and catch crashes that happen before JavaScript. -->
-    <provider
-      android:name=".RumtraceStartProvider"
-      android:authorities="${applicationId}.rumtrace-start"
-      android:exported="false"
-      android:initOrder="1000" />
-  </application>
-</manifest>
+<manifest />

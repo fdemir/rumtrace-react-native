@@ -11,7 +11,7 @@ import type { TurboModule } from 'react-native';
  */
 export interface Spec extends TurboModule {
     /**
-     * Initialize the native iOS SDK or the Android module.
+     * Initialize the native iOS or Android SDK.
      * Resolves with a status string or rejects on configuration errors.
      */
     startAgent(agentConfig: Object, instrConfig: Object): Promise<string>;

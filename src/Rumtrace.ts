@@ -99,7 +99,8 @@ function buildInstrumentationConfig(
  * High-level facade over the `Rumtrace` TurboModule.
  *
  * All methods are static and forward to the native iOS SDK
- * (`RumtraceIosSdkAgent`) or to the Android module in this package. Errors are propagated as rejected promises so
+ * (`RumtraceIosSdkAgent`) or the native Android SDK
+ * (`RumtraceAndroidSdkAgent`). Errors are propagated as rejected promises so
  * callers can decide whether to swallow or surface them — there is no
  * silent-catch behavior in this layer.
  */

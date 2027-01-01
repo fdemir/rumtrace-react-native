@@ -1,5 +1,11 @@
 # @rumtrace/rumtrace-rn-ios
 
+## 0.13.0-android.1
+
+- Use the native Rumtrace Android SDK. Remove the Android code that this package had.
+- The app must also install the package `rumtrace-android`. See the README.
+- On Android, all native options now operate. An option that the app does not set has the same default as on iOS.
+
 ## 0.12.0-android.1
 
 This version exists only in this fork. Changes compared to RumTrace 0.11.0:

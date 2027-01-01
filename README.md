@@ -9,9 +9,9 @@ tracking on iOS and Android.
 > `package.json` is `private`, so npm refuses to publish it. The package name did
 > not change, so an app does not have to change its imports.
 
-On iOS the package wraps the Rumtrace iOS SDK. RumTrace has no Android SDK, so
-the Android part is its own small module. It sends OTLP/HTTP to RumTrace in the
-format of the [data model](https://docs.rumtrace.com/data-model/).
+On iOS the package wraps the Rumtrace iOS SDK. On Android it wraps the Rumtrace
+Android SDK, which is a Kotlin version of the iOS SDK. The Android SDK is in a
+private repository, as the iOS SDK is.
 
 ---
 
@@ -57,9 +57,22 @@ Install a fixed commit of this fork.
 
 ### Android
 
-There are no steps. Autolinking adds the module, and its manifest adds the
-`INTERNET` and `ACCESS_NETWORK_STATE` permissions. It adds no library. Expo Go
-cannot load it, so use a development build.
+Add the native SDK to the app too. You need read access to its private repository.
+
+```json
+"rumtrace-android": "git+https://github.com/<owner>/<android-sdk-repository>.git#<commit>"
+```
+
+The package manager gets the source with your usual git login. Do not put a token
+in `package.json`. Expo autolinking then adds the Gradle project
+`:rumtrace-android`. An app without Expo must add it in `settings.gradle`:
+
+```groovy
+include ':rumtrace-android'
+project(':rumtrace-android').projectDir = file('../node_modules/rumtrace-android/android')
+```
+
+Expo Go cannot load the package, so use a development build.
 
 ### Configure CocoaPods sources
 
@@ -124,44 +137,24 @@ RCT_NEW_ARCH_ENABLED=1 pod install
 
 ## Android
 
-The JavaScript API is the same on both platforms. This is how Android differs.
+The JavaScript API and the options are the same on both platforms. The Android SDK
+records the same data as the iOS SDK, with the same names. Its file
+`docs/ios-parity.md` has a table of each difference. These are the most important:
 
-### What it records
-
-| Item | In RumTrace |
-|---|---|
-| App start | `lifecycle` span, `lifecycle.state` = `foreground`, from process start until the splash screen makes place for the app. Only when a person opens the app. |
-| Background and return | `lifecycle` spans `background` and `active`. They have no `type` attribute, because RumTrace reads each `lifecycle` span with `type` = `mobile` as an app start time. |
-| Screens | `view.<name>` |
-| Requests | `<METHOD> <path>`. The address has no query, fragment or password. The status is `0` when there was no answer. |
-| Errors | `ERROR` log and an `error` span. RumTrace needs the span to list the error under Issues. |
-| Java and Kotlin crashes | `FATAL` log, sent at the next start. |
-| Native crashes | `FATAL` log with the signal and the native stack, sent at the next start. Needs Android 12 for the stack and Android 11 for the crash. |
-| App not responding | `FATAL` log with type `ANR`. Needs Android 11. |
-| App closings | `app.exit`. Needs Android 11. |
-| Sessions | One session for each start of the app. A new one starts after 30 minutes without activity. `mobile-session` is sent at the next start. |
-
-Records are sent every 10 seconds, at 100 records, and when the app goes to the
-background. Without a connection they wait on the phone for up to 3 days.
-
-### Methods and options that do nothing on Android
-
-| Name | Reason |
-|---|---|
-| `startUIViewControllerView`, `endUIViewControllerView` | Only iOS has view controllers. |
-| `enableViewControllerInstrumentation`, `blockHostingControllerViews`, `viewControllerBlockListNames` | Only iOS has view controllers. |
-| `enableURLSessionInstrumentation`, `urlSessionIgnoreSubstrings`, `urlSessionIgnoreRegexes` | There is no native request tracking. The JavaScript layer does use the two ignore lists. |
-| `enableTapInstrumentation`, `enablePushNotificationInstrumentation`, `enableWebViewInstrumentation`, `enableLowPowerModeInstrumentation`, `enableSystemMetrics` | Not written for Android. |
-| `sessionInactivityThresholdSeconds` | Active time stops when the app goes to the background. |
-
-### Other differences
-
+- A crash goes to RumTrace at the next start. Native crashes and the type `ANR`
+  need Android 11. A native stack needs Android 12.
+- `view controllers` are Activities and Fragments. `blockHostingControllerViews`
+  ignores the Activity that contains the React Native app.
+- There is no automatic tracking of native requests. The JavaScript layer records
+  `fetch`. The app can add `RumtraceOkHttpInterceptor` to its own OkHttp client.
+- Web views and notifications need a call from native code. A tap on a Firebase
+  notification needs no call.
 - `setUser` replaces the earlier user. `setUser({})` removes it.
-- When a session is not sampled, requests get no `traceparent` header.
-- When the app cannot write to the storage, records are lost. The app itself operates normally.
-- A native crash can lose the records of the last 10 seconds. The crash itself is not lost.
-- A crash before JavaScript starts is kept, but only a later successful start can send it.
-- R8 changes the names of classes in a release build. Java crash stacks then need the `mapping.txt` of that build.
+- If a session is not sampled, requests get no `traceparent` header.
+- `addError` also sends a span with the name `error`. Without this span, RumTrace
+  does not show the error in Issues.
+- R8 changes the names of classes in a release build. To read a Java crash stack,
+  you need the `mapping.txt` of that build.
 
 ---
 
@@ -579,9 +572,8 @@ pnpm test        # the JavaScript tests
 `lib/` is in git, because an app installs this package from git. Run `pnpm build`
 and commit `lib/` with each change in `src/`.
 
-The Android tests need the Gradle project of an app that uses this folder:
-`./gradlew :rumtrace_rumtrace-rn-ios:testDebugUnitTest`. Gradle says `NO-SOURCE`
-when the app uses a packed copy, because the package does not contain the tests.
+The Android part has no tests here, because it only calls the Android SDK. That
+SDK has its own tests.
 
 The published artifacts are everything under `lib/`, `src/`, `ios/`, the
 podspec, and this README (see `package.json` → `files`).

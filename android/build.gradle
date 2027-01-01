@@ -16,7 +16,11 @@ if (needsKotlinPlugin()) {
 }
 apply plugin: 'com.facebook.react'
 
-def packageJson = new groovy.json.JsonSlurper().parse(file('../package.json'))
+// The native SDK is a project of the app, like other native libraries. See "Android" in the README.
+def nativeSdk = findProject(':rumtrace-android')
+if (nativeSdk == null) {
+    throw new GradleException('The Gradle project :rumtrace-android is missing. Add the package "rumtrace-android" to the app.')
+}
 
 android {
     namespace 'com.rumtrace.reactnative'
@@ -24,20 +28,11 @@ android {
 
     defaultConfig {
         minSdk safeExtGet('minSdkVersion', 24)
-        buildConfigField 'String', 'SDK_VERSION', "\"${packageJson.version}\""
-    }
-
-    buildFeatures {
-        buildConfig true
     }
 
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
-    }
-
-    testOptions {
-        unitTests.returnDefaultValues = true
     }
 }
 
@@ -48,8 +43,5 @@ repositories {
 
 dependencies {
     implementation 'com.facebook.react:react-native:+'
-
-    testImplementation 'junit:junit:4.13.2'
-    // android.jar only has stubs of org.json, so unit tests need a real one.
-    testImplementation 'org.json:json:20240303'
+    implementation nativeSdk
 }

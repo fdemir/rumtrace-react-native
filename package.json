@@ -1,9 +1,9 @@
 {
   "name": "@rumtrace/rumtrace-rn-ios",
-  "version": "0.12.0-android.1",
+  "version": "0.13.0-android.1",
   "private": true,
   "summary": "Rumtrace React Native SDK for Real User Monitoring on iOS and Android",
-  "description": "React Native wrapper around the Rumtrace iOS SDK, with an Android module, for real user monitoring, crash reporting, and performance tracking.",
+  "description": "React Native wrapper around the Rumtrace iOS SDK, and the Rumtrace Android SDK, for real user monitoring, crash reporting, and performance tracking.",
   "homepage": "https://github.com/fdemir/rumtrace-react-native",
   "repository": {
     "type": "git",
