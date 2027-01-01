@@ -98,7 +98,7 @@ internal class RumtraceHistory(
               time,
               "ANR",
               "The app did not respond",
-              trace(info)?.let(::mainThread) ?: "",
+              trace(info)?.let { Anr.mainThread(String(it)) } ?: "",
               mapOf("crash.kind" to "anr", "anr.description" to info.description),
           )
     }
@@ -154,9 +154,6 @@ internal class RumtraceHistory(
         null
       }
 
-  /** The file describes every thread. The main thread is the one that did not respond. */
-  private fun mainThread(trace: ByteArray) =
-      String(trace).substringAfter("\"main\"", "").substringBefore("\n\n").let { "\"main\"$it" }
 
   @RequiresApi(30)
   private fun reason(value: Int) =
@@ -175,6 +172,18 @@ internal class RumtraceHistory(
         ApplicationExitInfo.REASON_DEPENDENCY_DIED -> "dependency_died"
         else -> "other"
       }
+}
+
+internal object Anr {
+  /**
+   * The report describes every thread. The main thread is the one that did not respond. Android cannot always write its
+   * stack, and then the start of the report still tells why.
+   */
+  fun mainThread(report: String): String {
+    val start = report.indexOf("\"main\" ")
+    if (start < 0) return report.trim().take(2_000)
+    return report.substring(start).substringBefore("\n\n")
+  }
 }
 
 internal object Crash {

@@ -106,4 +106,19 @@ class OtlpTest {
     assertTrue(record.json.toString().contains("\"5000\""))
     assertEquals("9000000000", record.json.getString("endTimeUnixNano"))
   }
+
+  @Test
+  fun `a report of a hang keeps only the main thread`() {
+    val report =
+        "Subject: Input dispatching timed out\n\n" +
+            "\"Signal Catcher\" daemon prio=10\n  at a.b\n\n" +
+            "\"main\" prio=5 tid=1 Sleeping\n  at java.lang.Thread.sleep(Native method)\n\n" +
+            "\"other\" prio=5\n  at c.d\n"
+
+    assertEquals(
+        "\"main\" prio=5 tid=1 Sleeping\n  at java.lang.Thread.sleep(Native method)",
+        Anr.mainThread(report),
+    )
+    assertEquals("Subject: no stack", Anr.mainThread("Subject: no stack\n"))
+  }
 }
