@@ -44,6 +44,18 @@ export function sanitizeParams(
   return sanitized;
 }
 
+/** Hides the value of every param, for a route where all of them are sensitive. */
+export function redactAllParams(
+  params: Record<string, unknown>,
+): Record<string, unknown> {
+  return Object.fromEntries(Object.keys(params).map(key => [key, REDACTED]));
+}
+
+/** The query and the fragment can contain private values, and RumTrace does not need them. */
+export function withoutQuery(url: string): string {
+  return url.replace(/[?#].*$/s, '');
+}
+
 /** Builds the `view.url` value from the sanitized params. */
 export function buildViewUrl(
   routeName: string,

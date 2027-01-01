@@ -158,6 +158,7 @@ background. Without a connection they wait on the phone for up to 3 days.
 
 - `setUser` replaces the earlier user. `setUser({})` removes it.
 - When a session is not sampled, requests get no `traceparent` header.
+- When the app cannot write to the storage, records are lost. The app itself operates normally.
 - A native crash can lose the records of the last 10 seconds. The crash itself is not lost.
 - A crash before JavaScript starts is kept, but only a later successful start can send it.
 - R8 changes the names of classes in a release build. Java crash stacks then need the `mapping.txt` of that build.
@@ -216,7 +217,9 @@ backgrounded or unmounted.
 | `config`   | `RumtraceConfig`           | Required. Agent + native + JS configuration.                                              |
 | `ref`      | `Ref<NavigationRefLike>`   | Optional. React Navigation `NavigationContainerRef` for automatic view tracking.          |
 | `fallback` | `ReactNode`                | Optional. Element rendered while the SDK initializes. Defaults to `null`.                 |
-| `children` | `ReactNode`                | App content. Rendered after `Rumtrace.initialize` resolves.                               |
+| `children` | `ReactNode`                | App content. Rendered when the SDK is ready, when it fails, or after 3 seconds.           |
+
+A failure of the SDK does not hide the app. The app then runs without monitoring.
 
 ### `Rumtrace`
 
@@ -405,6 +408,10 @@ Each singleton exposes `start()` / `stop()` for full control.
 | `enableNetworkInstrumentation`  | `boolean` | `true`  | Enable JS-level fetch/XHR network spans.                              |
 | `propagateTraceContext`         | `boolean` | `true`  | Inject W3C `traceparent` / `tracestate` on outgoing requests.         |
 | `enableDebugLogging`            | `boolean` | `false` | Verbose logging from the JS instrumentation layer.                    |
+| `fullRouteNames`                | `boolean` | `false` | Name a view with the path of all navigators, such as `orders/[id]`. Without it, each tab with its own stack is named `index`. |
+| `sensitiveRoutes`               | `string[]`| `[]`    | Route paths, such as `reset/[key]`, whose params are all redacted. Leave out group names. |
+
+The JS layer sends request addresses without the query and the fragment.
 
 See [`src/types.ts`](./src/types.ts) for the full surface — every option maps
 1:1 to a setter on `RumtraceAgentConfigBuilder` /

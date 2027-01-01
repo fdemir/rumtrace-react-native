@@ -4,7 +4,9 @@ import { test } from 'node:test';
 import {
   buildViewUrl,
   isSensitiveParam,
+  redactAllParams,
   sanitizeParams,
+  withoutQuery,
 } from '../src/instrumentation/redact.ts';
 
 test('redacts sensitive route parameters', () => {
@@ -19,6 +21,22 @@ test('redacts sensitive route parameters', () => {
     buildViewUrl('m/[id]', params),
     '/m/[id]?accessToken=%5BREDACTED%5D&id=12&filter=%5BOBJECT%5D',
   );
+});
+
+test('redacts all parameters of a sensitive route', () => {
+  const params = redactAllParams({ key: '12', from: 'email' });
+
+  assert.deepEqual(params, { key: '[REDACTED]', from: '[REDACTED]' });
+  assert.equal(
+    buildViewUrl('reset/[key]', params),
+    '/reset/[key]?key=%5BREDACTED%5D&from=%5BREDACTED%5D',
+  );
+});
+
+test('removes the query and the fragment of an address', () => {
+  assert.equal(withoutQuery('https://a.example/b?c=1#d'), 'https://a.example/b');
+  assert.equal(withoutQuery('https://a.example/b#d?c=1'), 'https://a.example/b');
+  assert.equal(withoutQuery('https://a.example/b'), 'https://a.example/b');
 });
 
 test('recognizes sensitive names whatever the letter case', () => {

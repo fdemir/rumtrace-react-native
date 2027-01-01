@@ -1,4 +1,5 @@
 import { Rumtrace, type NetworkSpanHandle } from '../Rumtrace';
+import { withoutQuery } from './redact';
 
 export interface NetworkInstrumentationConfig {
   enabled?: boolean;
@@ -159,10 +160,17 @@ export class NetworkInstrumentation {
 
       self.log(`[fetch] ${method} ${url}`);
 
+      const address = withoutQuery(url);
       if (self.config.propagateTraceContext) {
-        return self.fetchWithTraceContext(origFetch, input, init, method, url);
+        return self.fetchWithTraceContext(
+          origFetch,
+          input,
+          init,
+          method,
+          address,
+        );
       }
-      return self.fetchWithFallback(origFetch, input, init, method, url);
+      return self.fetchWithFallback(origFetch, input, init, method, address);
     };
   }
 
@@ -314,7 +322,7 @@ export class NetworkInstrumentation {
         );
         void Rumtrace.reportNetworkRequest({
           method: xhrMethod,
-          url: xhrUrl,
+          url: withoutQuery(xhrUrl),
           statusCode: this.status > 0 ? this.status : 0,
           startTimeMs,
           endTimeMs,

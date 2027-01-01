@@ -12,8 +12,14 @@ import { NavigationInstrumentation } from './instrumentation/navigation';
 import { NetworkInstrumentation } from './instrumentation/network';
 import type { NavigationRefLike, RumtraceConfig } from './types';
 
+/** The app opens after this time, also when the native SDK gives no answer. */
+const MAX_WAIT_MS = 3000;
+
 export interface RumtraceProviderProps {
-  /** Application content. Rendered after `Rumtrace.initialize` resolves. */
+  /**
+   * Application content. Rendered when `Rumtrace.initialize` is ready, when it
+   * fails, or after 3 seconds.
+   */
   children: ReactNode;
   /** Full Rumtrace configuration (agent + native instrumentation + JS layer). */
   config: RumtraceConfig;
@@ -33,7 +39,8 @@ export interface RumtraceProviderProps {
 /**
  * Initializes the native Rumtrace SDK on mount, wires up JS-side
  * instrumentation (errors, network, navigation), and ensures view spans
- * end / flush when the app is backgrounded or unmounted.
+ * end / flush when the app is backgrounded or unmounted. A failure of the SDK
+ * never hides the app: it then runs without monitoring.
  */
 export function RumtraceProvider({
   children,
@@ -42,11 +49,14 @@ export function RumtraceProvider({
   fallback = null,
 }: RumtraceProviderProps): React.ReactElement | null {
   const [initialized, setInitialized] = useState(false);
+  const [stoppedWaiting, setStoppedWaiting] = useState(false);
   const [navRef, setNavRef] = useState<NavigationRefLike | null>(null);
 
   // ── Initialize SDK + JS instrumentation once ────────────────────────
   useEffect(() => {
     let cancelled = false;
+    const timer = setTimeout(() => setStoppedWaiting(true), MAX_WAIT_MS);
+
     Rumtrace.initialize(config)
       .then(() => {
         if (cancelled) return;
@@ -80,10 +90,13 @@ export function RumtraceProvider({
       .catch(error => {
         // eslint-disable-next-line no-console
         console.error('Failed to initialize Rumtrace:', error);
-      });
+        if (!cancelled) setStoppedWaiting(true);
+      })
+      .finally(() => clearTimeout(timer));
 
     return () => {
       cancelled = true;
+      clearTimeout(timer);
     };
     // We intentionally re-run only when the config object reference changes;
     // callers should memoize the config they pass in.
@@ -120,6 +133,8 @@ export function RumtraceProvider({
 
     const nav = NavigationInstrumentation.getInstance({
       enableDebugLogging: !!config.enableDebugLogging,
+      fullRouteNames: !!config.fullRouteNames,
+      sensitiveRoutes: config.sensitiveRoutes ?? [],
     });
     nav.startViewFromRef(navRef);
 
@@ -130,7 +145,7 @@ export function RumtraceProvider({
       return unsubscribe;
     }
     return undefined;
-  }, [initialized, navRef, config.enableDebugLogging]);
+  }, [initialized, navRef, config]);
 
   // ── App state transitions: end view + flush on background ───────────
   useEffect(() => {
@@ -156,6 +171,6 @@ export function RumtraceProvider({
     };
   }, []);
 
-  if (!initialized) return <>{fallback}</>;
+  if (!initialized && !stoppedWaiting) return <>{fallback}</>;
   return <>{children}</>;
 }

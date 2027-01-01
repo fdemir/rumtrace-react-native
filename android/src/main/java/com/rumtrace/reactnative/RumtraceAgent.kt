@@ -45,7 +45,7 @@ internal object RumtraceAgent {
     synchronized(this) {
       // A reload of the JavaScript calls this again.
       if (this.config != null) return
-      store = RumtraceStore(context)
+      store = RumtraceStore(context.noBackupFilesDir)
       device = RumtraceDevice(context, config.environment, store.installId())
       session = newSession(config)
       this.config = config
@@ -289,7 +289,7 @@ internal object RumtraceAgent {
     val started = config
     if (started == null) {
       // A crash before JavaScript started. Development builds never send, so they do not write either.
-      if (!BuildConfig.DEBUG) RumtraceStore(context).writeCrash(Crash.of(thread, error, null))
+      if (!BuildConfig.DEBUG) RumtraceStore(context.noBackupFilesDir).writeCrash(Crash.of(thread, error, null))
       return
     }
 

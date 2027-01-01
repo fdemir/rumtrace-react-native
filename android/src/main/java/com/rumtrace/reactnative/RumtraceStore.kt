@@ -1,6 +1,5 @@
 package com.rumtrace.reactnative
 
-import android.content.Context
 import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -12,11 +11,13 @@ import org.json.JSONObject
 
 /**
  * Files that must survive the app closing: requests that are not sent yet, the current session and the last crash.
- * They are in a folder that Android does not back up, so another phone never gets the same install id.
+ * [parent] must be a folder that Android does not back up, so another phone never gets the same install id.
+ *
+ * A write can fail, for example when the storage is full. Only [installId] must then still give a result.
  */
-internal class RumtraceStore(context: Context) {
-  private val folder = File(context.noBackupFilesDir, "rumtrace")
-  private val queue = File(folder, "queue").apply { mkdirs() }
+internal class RumtraceStore(parent: File) {
+  private val folder = File(parent, "rumtrace")
+  private val queue = File(folder, "queue")
   private val sessionFile = File(folder, "session.json")
   private val crashFile = File(folder, "crash.json")
   private val exitFile = File(folder, "last-exit")
@@ -24,8 +25,13 @@ internal class RumtraceStore(context: Context) {
 
   fun installId(): String {
     val file = File(folder, "install-id")
-    if (!file.exists()) write(file, UUID.randomUUID().toString().toByteArray())
-    return file.readText()
+    return try {
+      if (!file.exists()) write(file, UUID.randomUUID().toString().toByteArray())
+      file.readText()
+    } catch (_: IOException) {
+      // This id is only for this start. The next start tries to save one again.
+      UUID.randomUUID().toString()
+    }
   }
 
   fun readSession() = readJson(sessionFile)
@@ -112,6 +118,7 @@ internal class RumtraceStore(context: Context) {
 
   /** Through a second file, so the app closing halfway never leaves a half file. */
   private fun write(file: File, bytes: ByteArray) {
+    queue.mkdirs()
     val part = File(folder, "${file.name}.part")
     part.writeBytes(bytes)
     part.renameTo(file)

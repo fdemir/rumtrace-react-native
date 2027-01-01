@@ -5,7 +5,10 @@
 This version exists only in this fork. Changes compared to RumTrace 0.11.0:
 
 - Add an Android module for every method in `src/NativeRumtrace.ts`.
-- Redact sensitive route parameters.
+- Redact sensitive route parameters. Add `sensitiveRoutes` to redact all params of a route.
+- Send request addresses without the query and the fragment.
+- Add `fullRouteNames`, which gives each tab its own view name.
+- Show the app also when the SDK cannot start.
 - Send a request without a `traceparent` header when Android does not record the session.
 - Put the built `lib/` folder in git. Remove the npm publishing workflow and tools.
 

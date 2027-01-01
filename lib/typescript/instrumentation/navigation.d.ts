@@ -6,6 +6,10 @@ export interface NavigationInstrumentationConfig {
     /** Map a navigation route name to a display name for the span. */
     routeNameTransformer?: (routeName: string) => string;
     enableDebugLogging?: boolean;
+    /** See `RumtraceConfig.fullRouteNames`. */
+    fullRouteNames?: boolean;
+    /** See `RumtraceConfig.sensitiveRoutes`. */
+    sensitiveRoutes?: string[];
 }
 /**
  * React Navigation bridge: starts/ends Rumtrace view spans as the active

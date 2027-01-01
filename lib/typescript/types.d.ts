@@ -77,6 +77,17 @@ export interface JsInstrumentationConfig {
     propagateTraceContext?: boolean;
     /** Verbose logging for the JS instrumentation layer. */
     enableDebugLogging?: boolean;
+    /**
+     * Name a view with the path of all navigators, for example `home` or
+     * `orders/[id]`. Without it, each tab with its own stack is named `index`.
+     * Defaults to `false`.
+     */
+    fullRouteNames?: boolean;
+    /**
+     * Route paths such as `reset/[key]` whose params are all sensitive. Leave out
+     * group names such as `(modal)`. The values of these params are not sent.
+     */
+    sensitiveRoutes?: string[];
 }
 /**
  * Top-level config consumed by `Rumtrace.initialize` and `<RumtraceProvider>`.
@@ -98,6 +109,7 @@ export interface NavigationRefLike {
         name?: string;
         params?: Readonly<object> | undefined;
     } | undefined;
+    getRootState?: () => unknown;
     addListener?: (event: any, callback: any) => () => void;
 }
 /** Backwards-compatible alias. */

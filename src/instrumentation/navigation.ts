@@ -1,6 +1,7 @@
 import { Rumtrace } from '../Rumtrace';
 import type { NavigationRefLike } from '../types';
-import { buildViewUrl, sanitizeParams } from './redact';
+import { buildViewUrl, redactAllParams, sanitizeParams } from './redact';
+import { getRoutePath } from './route';
 
 export interface NavigationInstrumentationConfig {
   enabled?: boolean;
@@ -9,6 +10,10 @@ export interface NavigationInstrumentationConfig {
   /** Map a navigation route name to a display name for the span. */
   routeNameTransformer?: (routeName: string) => string;
   enableDebugLogging?: boolean;
+  /** See `RumtraceConfig.fullRouteNames`. */
+  fullRouteNames?: boolean;
+  /** See `RumtraceConfig.sensitiveRoutes`. */
+  sensitiveRoutes?: string[];
 }
 
 interface ViewSession {
@@ -33,6 +38,8 @@ export class NavigationInstrumentation {
       enabled: config.enabled ?? true,
       ignoreRoutes: config.ignoreRoutes ?? [],
       enableDebugLogging: config.enableDebugLogging ?? false,
+      fullRouteNames: config.fullRouteNames ?? false,
+      sensitiveRoutes: config.sensitiveRoutes ?? [],
       routeNameTransformer: config.routeNameTransformer,
     };
   }
@@ -61,7 +68,16 @@ export class NavigationInstrumentation {
     // Navigation libraries type params as `Readonly<object>`; at runtime they
     // are always string-keyed records, so widening here is safe.
     const params = route.params as Record<string, unknown> | undefined;
-    this.startView(route.name || 'unknown', params);
+    const name = route.name || 'unknown';
+    const path = getRoutePath(ref.getRootState?.()) ?? name;
+    const { fullRouteNames, sensitiveRoutes } = this.config;
+    const isSensitive =
+      sensitiveRoutes.includes(path) || sensitiveRoutes.includes(name);
+
+    this.startView(
+      fullRouteNames ? path : name,
+      params && isSensitive ? redactAllParams(params) : params,
+    );
   }
 
   endCurrentView(): void {
